@@ -7,6 +7,8 @@ import { type Request, type Response, type NextFunction } from 'express'
 import { AllHtmlEntities as Entities } from 'html-entities'
 import config from 'config'
 import fs from 'node:fs/promises'
+// @ts-expect-error FIXME due to non-existing type definitions for notevil
+import { eval as safeEval } from 'notevil'
 
 import * as challengeUtils from '../lib/challengeUtils'
 import { themes } from '../views/themes/themes'
@@ -58,7 +60,32 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
-        username = eval(code) // eslint-disable-line no-eval
+
+        const dangerousPatterns = [
+          /global/i,
+          /process/i,
+          /require/i,
+          /constructor/i,
+          /prototype/i,
+          /__proto__/i,
+          /Function/i,
+          /eval/i,
+          /exec/i,
+          /spawn/i,
+          /import/i,
+          /mainModule/i,
+          /child_process/i,
+          /\bfs\b/i,
+          /\\[uxo0-9]/i
+        ]
+
+        for (const pattern of dangerousPatterns) {
+          if (pattern.test(code)) {
+            throw new Error('Blocked potential remote code execution attempt')
+          }
+        }
+
+        username = safeEval(code)
       } catch (err) {
         username = '\\' + username
       }
